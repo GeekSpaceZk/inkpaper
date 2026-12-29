@@ -1,6 +1,6 @@
 [package]
 name = "inkpaper"
-version = "0.1.1"
+version = "0.1.2"
 description = "知页 InkPaper — 温润纸感桌面级 Markdown 编辑器"
 authors = ["InkPaper"]
 edition = "2021"
