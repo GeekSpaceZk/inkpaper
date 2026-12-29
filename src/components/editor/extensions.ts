@@ -75,7 +75,7 @@ export const MathBlock = Node.create({
   group: 'block',
   atom: true,
   selectable: true,
-  draggable: true,
+  draggable: false,
 
   addAttributes() {
     return {
@@ -99,7 +99,14 @@ export const MathBlock = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(MathBlockView);
+    return ReactNodeViewRenderer(MathBlockView, {
+      stopEvent: ({ event }) => {
+        const target = event.target as HTMLElement | null;
+        return Boolean(
+          target?.closest('textarea, input, button, select, [data-node-edit-panel="true"]')
+        );
+      },
+    });
   },
 
   addInputRules() {
@@ -120,7 +127,7 @@ export const MermaidBlock = Node.create({
   group: 'block',
   atom: true,
   selectable: true,
-  draggable: true,
+  draggable: false,
 
   addAttributes() {
     return {
@@ -144,7 +151,14 @@ export const MermaidBlock = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(MermaidBlockView);
+    return ReactNodeViewRenderer(MermaidBlockView, {
+      stopEvent: ({ event }) => {
+        const target = event.target as HTMLElement | null;
+        return Boolean(
+          target?.closest('textarea, input, button, select, [data-node-edit-panel="true"]')
+        );
+      },
+    });
   },
 
   addInputRules() {

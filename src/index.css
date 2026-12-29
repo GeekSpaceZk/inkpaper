@@ -661,6 +661,39 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--paper-accent) 18%, transparent);
 }
 
+/* Keep caret and text selection visible inside NodeView inputs/textareas
+   when ProseMirror sets .ProseMirror-hideselection (caret-color: transparent) */
+.ProseMirror textarea,
+.ProseMirror input,
+.ProseMirror-hideselection textarea,
+.ProseMirror-hideselection input {
+  caret-color: var(--paper-ink);
+  user-select: text;
+}
+
+.ProseMirror-hideselection textarea::selection,
+.ProseMirror-hideselection input::selection {
+  background: color-mix(in srgb, var(--paper-accent) 28%, transparent);
+  color: inherit;
+}
+
+.ProseMirror-hideselection textarea::-moz-selection,
+.ProseMirror-hideselection input::-moz-selection {
+  background: color-mix(in srgb, var(--paper-accent) 28%, transparent);
+  color: inherit;
+}
+
+/* In-page find highlights (CSS Custom Highlight API) */
+::highlight(inkpaper-find-match) {
+  background-color: color-mix(in srgb, var(--paper-accent) 22%, transparent);
+  color: inherit;
+}
+
+::highlight(inkpaper-find-active) {
+  background-color: color-mix(in srgb, var(--paper-accent) 48%, transparent);
+  color: var(--paper-ink);
+}
+
 /* AI Assistant rendered Markdown replies */
 .inkpaper-ai-md > *:first-child {
   margin-top: 0;

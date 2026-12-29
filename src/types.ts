@@ -40,7 +40,7 @@ export interface WorkspaceNode {
   kind: NodeKind;
   parentId: string | null;
   content?: string;
-  filePath?: string; // Native path in Electron mode
+  filePath?: string;
   annotations?: DocumentAnnotation[];
   updatedAt: number;
   expanded?: boolean;
@@ -107,7 +107,7 @@ export interface EditorPreferences {
   aiConfig: AiApiConfig;
 }
 
-export interface ElectronFileEntry {
+export interface DesktopFileEntry {
   name: string;
   filePath: string;
   relativePath: string;
@@ -116,12 +116,15 @@ export interface ElectronFileEntry {
   updatedAt: number;
 }
 
-export interface ElectronAPI {
-  isElectron: true;
+export interface DesktopAPI {
+  isDesktop: true;
   platform: string;
-  openFolderDialog: () => Promise<{ rootPath: string; entries: ElectronFileEntry[] } | null>;
-  openFileDialog: () => Promise<ElectronFileEntry | null>;
-  readFolder: (rootPath: string) => Promise<ElectronFileEntry[]>;
+  openFolderDialog: () => Promise<{ rootPath: string; entries: DesktopFileEntry[] } | null>;
+  openFileDialog: () => Promise<DesktopFileEntry | null>;
+  openFileByPath?: (filePath: string) => Promise<DesktopFileEntry | null>;
+  takePendingFiles?: () => Promise<string[]>;
+  onOpenExternalFile?: (callback: (filePath: string) => void) => () => void;
+  readFolder: (rootPath: string) => Promise<DesktopFileEntry[]>;
   writeFile: (filePath: string, content: string) => Promise<{ ok: boolean; updatedAt?: number; error?: string }>;
   createFile: (dirPath: string, name: string, content: string) => Promise<{ ok: boolean; filePath?: string; error?: string }>;
   createFolder: (dirPath: string, name: string) => Promise<{ ok: boolean; filePath?: string; error?: string }>;
@@ -147,6 +150,6 @@ export interface ElectronAPI {
 
 declare global {
   interface Window {
-    electronAPI?: ElectronAPI;
+    desktopAPI?: DesktopAPI;
   }
 }

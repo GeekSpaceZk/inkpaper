@@ -27,7 +27,7 @@ export function EnhancedImageView({ node, updateAttributes, deleteNode, selected
 
   const needsAsyncResolve =
     originalSrc.startsWith('inkimg://') ||
-    Boolean(documentPath && window.electronAPI?.readLocalImage && isRelativeLocalImageSrc(originalSrc));
+    Boolean(documentPath && window.desktopAPI?.readLocalImage && isRelativeLocalImageSrc(originalSrc));
 
   const [displaySrc, setDisplaySrc] = useState(
     needsAsyncResolve ? '' : normalizeDisplaySrc(originalSrc)
@@ -52,8 +52,8 @@ export function EnhancedImageView({ node, updateAttributes, deleteNode, selected
           setFailed(true);
         }
       });
-    } else if (documentPath && window.electronAPI?.readLocalImage && isRelativeLocalImageSrc(originalSrc)) {
-      window.electronAPI.readLocalImage(documentPath, originalSrc).then((res) => {
+    } else if (documentPath && window.desktopAPI?.readLocalImage && isRelativeLocalImageSrc(originalSrc)) {
+      window.desktopAPI.readLocalImage(documentPath, originalSrc).then((res) => {
         if (!active) return;
         if (res?.ok && res.src) {
           setDisplaySrc(res.src);

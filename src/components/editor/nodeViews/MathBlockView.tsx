@@ -59,7 +59,14 @@ export function MathBlockView({ node, updateAttributes, deleteNode, selected }: 
         {editing && (
           <div
             contentEditable={false}
+            draggable={false}
+            data-node-edit-panel="true"
             data-export-ignore="true"
+            onMouseDown={(e) => e.stopPropagation()}
+            onDragStart={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
             className="border-b border-[var(--paper-border)] p-3 bg-[var(--paper-sidebar)] rounded-t-lg"
           >
             <div className="flex items-center justify-between mb-2">
@@ -88,8 +95,15 @@ export function MathBlockView({ node, updateAttributes, deleteNode, selected }: 
             <textarea
               ref={textareaRef}
               value={draft}
+              draggable={false}
               onChange={(e) => setDraft(e.target.value)}
+              onMouseDown={(e) => e.stopPropagation()}
+              onDragStart={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
               onKeyDown={(e) => {
+                e.stopPropagation();
                 if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                   e.preventDefault();
                   commit();

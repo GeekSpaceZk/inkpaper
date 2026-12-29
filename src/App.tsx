@@ -41,8 +41,8 @@ import {
   savePreferences,
   loadOpenTabState,
   saveOpenTabState,
-  isElectronRuntime,
-  convertElectronEntriesToNodes,
+  isDesktopRuntime,
+  convertDesktopEntriesToNodes,
   ensureMdExtension,
   downloadTextFile,
   getNodeBreadcrumbs,
@@ -52,7 +52,7 @@ import { generateStandaloneHTML, copyRichTextToClipboard } from './lib/exporter'
 import { saveImageLocally } from './lib/imageStore';
 import { Sidebar } from './components/Sidebar';
 import { SettingsModal } from './components/SettingsModal';
-import { ElectronGuideModal } from './components/ElectronGuideModal';
+import { DesktopGuideModal } from './components/DesktopGuideModal';
 import { AnnotationsPanel } from './components/AnnotationsPanel';
 import { AiAssistantDrawer } from './components/AiAssistantDrawer';
 import { FloatingOutline } from './components/FloatingOutline';
@@ -66,8 +66,8 @@ interface ToastState {
 }
 
 export default function App() {
-  const isElectron = isElectronRuntime();
-  const isMacElectron = isElectron && window.electronAPI?.platform === 'darwin';
+  const isDesktop = isDesktopRuntime();
+  const isMacDesktop = isDesktop && window.desktopAPI?.platform === 'darwin';
 
   const [nodes, setNodes] = useState<WorkspaceNode[]>(() => loadWebNodes());
   const [preferences, setPreferences] = useState<EditorPreferences>(() => loadPreferences());
@@ -119,6 +119,7 @@ export default function App() {
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const tabContextMenuRef = useRef<HTMLDivElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
+  const isFindComposingRef = useRef(false);
   const autoSaveTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -291,8 +292,8 @@ export default function App() {
       if (!target) return;
       const content = target.content || '';
 
-      if (window.electronAPI?.isElectron && target.filePath) {
-        const res = await window.electronAPI.writeFile(target.filePath, content);
+      if (window.desktopAPI?.isDesktop && target.filePath) {
+        const res = await window.desktopAPI.writeFile(target.filePath, content);
         if (!res.ok) {
           notify(res.error || '保存文件失败', 'error');
           return;
@@ -310,14 +311,13 @@ export default function App() {
     [nodes, notify]
   );
 
-  // Sync unsaved state to Electron main process & browser beforeunload when autoSave is disabled
   const hasUnsavedTabs = useMemo(
     () => !preferences.autoSave && tabs.some((t) => t.dirty),
     [preferences.autoSave, tabs]
   );
 
   useEffect(() => {
-    window.electronAPI?.setUnsavedState?.(hasUnsavedTabs);
+    window.desktopAPI?.setUnsavedState?.(hasUnsavedTabs);
   }, [hasUnsavedTabs]);
 
   useEffect(() => {
@@ -331,8 +331,8 @@ export default function App() {
   }, [hasUnsavedTabs]);
 
   useEffect(() => {
-    if (!window.electronAPI?.onSaveAllAndClose) return;
-    return window.electronAPI.onSaveAllAndClose(async () => {
+    if (!window.desktopAPI?.onSaveAllAndClose) return;
+    return window.desktopAPI.onSaveAllAndClose(async () => {
       const dirtyTabs = tabs.filter((t) => t.dirty);
       for (const tab of dirtyTabs) {
         await saveDocument(tab.id, true);
@@ -340,7 +340,7 @@ export default function App() {
       if (!nativeRootPath) {
         saveWebNodes(nodes);
       }
-      window.electronAPI?.confirmClose?.();
+      window.desktopAPI?.confirmClose?.();
     });
   }, [tabs, nodes, nativeRootPath, saveDocument]);
 
@@ -358,8 +358,8 @@ export default function App() {
         autoSaveTimerRef.current = window.setTimeout(async () => {
           setNodes((currentNodes) => {
             const target = currentNodes.find((n) => n.id === docIdSnapshot);
-            if (window.electronAPI?.isElectron && target?.filePath) {
-              window.electronAPI.writeFile(target.filePath, target.content || '');
+            if (window.desktopAPI?.isDesktop && target?.filePath) {
+              window.desktopAPI.writeFile(target.filePath, target.content || '');
             }
             return currentNodes;
           });
@@ -416,10 +416,10 @@ export default function App() {
       }
       const initialContent = `# ${candidate.replace(/\.md$/i, '')}\n\n`;
 
-      if (window.electronAPI?.isElectron && nativeRootPath) {
+      if (window.desktopAPI?.isDesktop && nativeRootPath) {
         const parentNode = parentId ? nodes.find((n) => n.id === parentId) : null;
         const targetDir = parentNode?.filePath || nativeRootPath;
-        const res = await window.electronAPI.createFile(targetDir, candidate, initialContent);
+        const res = await window.desktopAPI.createFile(targetDir, candidate, initialContent);
         if (!res.ok || !res.filePath) {
           notify(res.error || '新建文件失败', 'error');
           return;
@@ -469,10 +469,10 @@ export default function App() {
         candidate = `新建文件夹 ${idx}`;
       }
 
-      if (window.electronAPI?.isElectron && nativeRootPath) {
+      if (window.desktopAPI?.isDesktop && nativeRootPath) {
         const parentNode = parentId ? nodes.find((n) => n.id === parentId) : null;
         const targetDir = parentNode?.filePath || nativeRootPath;
-        const res = await window.electronAPI.createFolder(targetDir, candidate);
+        const res = await window.desktopAPI.createFolder(targetDir, candidate);
         if (!res.ok || !res.filePath) {
           notify(res.error || '新建文件夹失败', 'error');
           return;
@@ -510,8 +510,8 @@ export default function App() {
       const nextName = target.kind === 'file' ? ensureMdExtension(rawName) : rawName.trim();
       if (!nextName || nextName === target.name) return;
 
-      if (window.electronAPI?.isElectron && target.filePath) {
-        const res = await window.electronAPI.renamePath(target.filePath, nextName);
+      if (window.desktopAPI?.isDesktop && target.filePath) {
+        const res = await window.desktopAPI.renamePath(target.filePath, nextName);
         if (!res.ok || !res.newPath) {
           notify(res.error || '重命名失败', 'error');
           return;
@@ -554,8 +554,8 @@ export default function App() {
         }
       }
 
-      if (window.electronAPI?.isElectron && target.filePath) {
-        const res = await window.electronAPI.deletePath(target.filePath);
+      if (window.desktopAPI?.isDesktop && target.filePath) {
+        const res = await window.desktopAPI.deletePath(target.filePath);
         if (!res.ok) {
           notify(res.error || '删除失败', 'error');
           return;
@@ -576,12 +576,12 @@ export default function App() {
   );
 
   const handleOpenLocalFolder = useCallback(async () => {
-    if (window.electronAPI?.isElectron) {
-      const res = await window.electronAPI.openFolderDialog();
+    if (window.desktopAPI?.isDesktop) {
+      const res = await window.desktopAPI.openFolderDialog();
       if (!res) return;
       const rootName = res.rootPath.split(/[\\/]/).filter(Boolean).pop() || res.rootPath;
       const rootNodeId = `fs_${res.rootPath}`;
-      const mapped = convertElectronEntriesToNodes(res.entries);
+      const mapped = convertDesktopEntriesToNodes(res.entries);
       const hasRoot = mapped.some((n) => n.id === rootNodeId);
       const withRoot: WorkspaceNode[] = hasRoot
         ? mapped
@@ -771,8 +771,8 @@ export default function App() {
     try {
       const html = await generateStandaloneHTML(activeNode.name, proseEl, preferences.theme, activeAnnotations);
       const outName = activeNode.name.replace(/\.md$/i, '') + '.html';
-      if (window.electronAPI?.isElectron) {
-        const res = await window.electronAPI.exportHTML(outName, html);
+      if (window.desktopAPI?.isDesktop) {
+        const res = await window.desktopAPI.exportHTML(outName, html);
         if (res.ok) notify('HTML 导出成功', 'success');
         else if (!res.canceled) notify(res.error || '导出失败', 'error');
       } else {
@@ -794,9 +794,9 @@ export default function App() {
     }
     try {
       const html = await generateStandaloneHTML(activeNode.name, proseEl, 'light', activeAnnotations);
-      if (window.electronAPI?.isElectron) {
+      if (window.desktopAPI?.isDesktop) {
         const outName = activeNode.name.replace(/\.md$/i, '') + '.pdf';
-        const res = await window.electronAPI.exportPDF(outName, html);
+        const res = await window.desktopAPI.exportPDF(outName, html);
         if (res.ok) notify('PDF 导出成功', 'success');
         else if (!res.canceled) notify(res.error || 'PDF 导出失败', 'error');
         return;
@@ -881,16 +881,24 @@ export default function App() {
     notify(`已另存为「${finalName}」`, 'success');
   }, [activeNode, notify]);
 
+  const clearFindHighlights = useCallback(() => {
+    const cssAny = (window as unknown as { CSS?: { highlights?: { delete: (k: string) => void } } }).CSS;
+    cssAny?.highlights?.delete('inkpaper-find-match');
+    cssAny?.highlights?.delete('inkpaper-find-active');
+  }, []);
+
   const runFindInPage = useCallback(
-    (query: string, targetIndex = 0) => {
+    (query: string, targetIndex = 0, shouldJumpFocus = false) => {
       const needle = query;
       if (!needle) {
         setFindMatchCount(0);
         setFindMatchIndex(0);
+        clearFindHighlights();
         return;
       }
 
       if (activeTab?.mode === 'source') {
+        clearFindHighlights();
         const ta = document.querySelector('textarea[placeholder*="Markdown"]') as HTMLTextAreaElement | null;
         if (!ta) return;
         const lowerText = ta.value.toLowerCase();
@@ -910,10 +918,12 @@ export default function App() {
         }
         const safeIdx = ((targetIndex % positions.length) + positions.length) % positions.length;
         setFindMatchIndex(safeIdx);
-        const start = positions[safeIdx];
-        ta.focus();
-        ta.setSelectionRange(start, start + needle.length);
-        findInputRef.current?.focus();
+        if (shouldJumpFocus) {
+          const start = positions[safeIdx];
+          ta.focus();
+          ta.setSelectionRange(start, start + needle.length);
+          findInputRef.current?.focus();
+        }
         return;
       }
 
@@ -942,18 +952,38 @@ export default function App() {
       setFindMatchCount(ranges.length);
       if (ranges.length === 0) {
         setFindMatchIndex(0);
-        window.getSelection()?.removeAllRanges();
+        clearFindHighlights();
         return;
       }
 
       const safeIdx = ((targetIndex % ranges.length) + ranges.length) % ranges.length;
       setFindMatchIndex(safeIdx);
       const activeRange = ranges[safeIdx];
-      const sel = window.getSelection();
-      if (sel) {
-        sel.removeAllRanges();
-        sel.addRange(activeRange);
+
+      // Use CSS Custom Highlight API so highlighting never steals focus from the find input
+      const HighlightCtor = (window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+      const cssHighlights = (
+        window as unknown as {
+          CSS?: { highlights?: { set: (k: string, v: unknown) => void; delete: (k: string) => void } };
+        }
+      ).CSS?.highlights;
+
+      if (HighlightCtor && cssHighlights) {
+        const otherRanges = ranges.filter((_, i) => i !== safeIdx);
+        if (otherRanges.length > 0) {
+          cssHighlights.set('inkpaper-find-match', new HighlightCtor(...otherRanges));
+        } else {
+          cssHighlights.delete('inkpaper-find-match');
+        }
+        cssHighlights.set('inkpaper-find-active', new HighlightCtor(activeRange));
+      } else if (shouldJumpFocus) {
+        const sel = window.getSelection();
+        if (sel) {
+          sel.removeAllRanges();
+          sel.addRange(activeRange);
+        }
       }
+
       const rect = activeRange.getBoundingClientRect();
       const container = prose.closest('.print-only-canvas') as HTMLElement | null;
       if (container && (rect.top < 72 || rect.bottom > window.innerHeight - 60)) {
@@ -961,8 +991,14 @@ export default function App() {
         container.scrollTop += rect.top - cRect.top - container.clientHeight * 0.35;
       }
     },
-    [activeTab?.mode]
+    [activeTab?.mode, clearFindHighlights]
   );
+
+  useEffect(() => {
+    if (!findBarOpen) {
+      clearFindHighlights();
+    }
+  }, [findBarOpen, activeDocId, activeTab?.mode, clearFindHighlights]);
 
   const openFindBar = useCallback(() => {
     setMoreMenuOpen(false);
@@ -1247,20 +1283,23 @@ export default function App() {
       } else if (key === 'p') {
         e.preventDefault();
         handleExportPDF();
-      } else if (key === 'f' && e.shiftKey) {
+      } else if (key === 'f') {
         e.preventDefault();
-        setPreferences((p) => ({ ...p, sidebarOpen: true }));
-        setSidebarTab('search');
+        if (e.shiftKey) {
+          setPreferences((p) => ({ ...p, sidebarOpen: true }));
+          setSidebarTab('search');
+        } else if (activeDocId) {
+          openFindBar();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeDocId, saveDocument, createNewFile, toggleEditorMode, closeTab, handleExportPDF]);
+  }, [activeDocId, saveDocument, createNewFile, toggleEditorMode, closeTab, handleExportPDF, openFindBar]);
 
-  // Electron native menu IPC listener
   useEffect(() => {
-    if (!window.electronAPI?.onMenuAction) return;
-    return window.electronAPI.onMenuAction((action) => {
+    if (!window.desktopAPI?.onMenuAction) return;
+    return window.desktopAPI.onMenuAction((action) => {
       switch (action) {
         case 'new-file':
           createNewFile(null);
@@ -1298,6 +1337,68 @@ export default function App() {
       }
     });
   }, [activeDocId, createNewFile, handleOpenLocalFolder, saveDocument, handleExportHTML, handleExportPDF, toggleEditorMode]);
+
+  // Open markdown files passed via OS "Open with" (CLI startup args & single-instance forwarding)
+  const openExternalFilePath = useCallback(
+    async (filePath: string) => {
+      if (!window.desktopAPI?.openFileByPath) return;
+      const entry = await window.desktopAPI.openFileByPath(filePath);
+      if (!entry) {
+        notify(`无法打开文件：${filePath}`, 'error');
+        return;
+      }
+      const nodeId = `fs_${entry.filePath}`;
+      setNodes((prev) => {
+        const idx = prev.findIndex((n) => n.id === nodeId || n.filePath === entry.filePath);
+        if (idx >= 0) {
+          return prev.map((n, i) =>
+            i === idx ? { ...n, content: entry.content ?? n.content, updatedAt: entry.updatedAt } : n
+          );
+        }
+        return [
+          ...prev,
+          {
+            id: nodeId,
+            name: entry.name,
+            kind: 'file',
+            parentId: null,
+            filePath: entry.filePath,
+            content: entry.content ?? '',
+            updatedAt: entry.updatedAt,
+          },
+        ];
+      });
+      setTabs((prev) => {
+        if (prev.some((t) => t.id === nodeId)) {
+          return prev.map((t) => (t.id === nodeId ? { ...t, dirty: false } : t));
+        }
+        return [...prev, { id: nodeId, dirty: false, mode: 'wysiwyg' }];
+      });
+      setActiveDocId(nodeId);
+      setActiveHeadingIndex(0);
+      notify(`已打开「${entry.name.replace(/\.(md|markdown|txt)$/i, '')}」`, 'success');
+    },
+    [notify]
+  );
+
+  useEffect(() => {
+    if (!window.desktopAPI?.isDesktop) return;
+    let cancelled = false;
+    void window.desktopAPI.takePendingFiles?.().then(async (files) => {
+      if (cancelled || !files?.length) return;
+      for (const filePath of files) {
+        if (cancelled) break;
+        await openExternalFilePath(filePath);
+      }
+    });
+    const unlisten = window.desktopAPI.onOpenExternalFile?.((filePath) => {
+      void openExternalFilePath(filePath);
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [openExternalFilePath]);
 
   // Sidebar drag resize
   const handleResizeStart = (e: React.MouseEvent) => {
@@ -1340,7 +1441,7 @@ export default function App() {
         <div
           data-tauri-drag-region
           className={`flex items-center gap-2.5 h-full shrink-0 pr-3 border-r border-[var(--paper-border)]/80 border-b border-b-[var(--paper-border)] ${
-            isMacElectron ? 'pl-[76px]' : 'pl-3.5'
+            isMacDesktop ? 'pl-[76px]' : 'pl-3.5'
           }`}
         >
           <span
@@ -1731,12 +1832,11 @@ export default function App() {
             </button>
           )}
 
-          {/* Frameless window controls for Electron Windows/Linux */}
-          {isElectron && !isMacElectron && (
+          {isDesktop && !isMacDesktop && (
             <div className="flex items-center ml-1 pl-1 border-l border-[var(--paper-border)]">
               <button
                 type="button"
-                onClick={() => window.electronAPI?.windowControl('minimize')}
+                onClick={() => window.desktopAPI?.windowControl('minimize')}
                 className="p-1.5 rounded text-[var(--paper-ink-muted)] hover:bg-[var(--paper-hover)] hover:text-[var(--paper-ink)]"
                 aria-label="最小化"
               >
@@ -1744,7 +1844,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => window.electronAPI?.windowControl('maximize')}
+                onClick={() => window.desktopAPI?.windowControl('maximize')}
                 className="p-1.5 rounded text-[var(--paper-ink-muted)] hover:bg-[var(--paper-hover)] hover:text-[var(--paper-ink)]"
                 aria-label="最大化"
               >
@@ -1752,7 +1852,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => window.electronAPI?.windowControl('close')}
+                onClick={() => window.desktopAPI?.windowControl('close')}
                 className="p-1.5 rounded text-[var(--paper-ink-muted)] hover:bg-[var(--paper-danger)] hover:text-white"
                 aria-label="关闭窗口"
               >
@@ -1972,9 +2072,9 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
       />
 
-      <ElectronGuideModal
+      <DesktopGuideModal
         open={guideOpen}
-        isElectron={isElectron}
+        isDesktop={isDesktop}
         onClose={() => setGuideOpen(false)}
       />
 
@@ -2053,15 +2153,27 @@ export default function App() {
             ref={findInputRef}
             type="text"
             value={findQuery}
+            onCompositionStart={() => {
+              isFindComposingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              isFindComposingRef.current = false;
+              const val = e.currentTarget.value;
+              setFindQuery(val);
+              runFindInPage(val, 0, false);
+            }}
             onChange={(e) => {
               const val = e.target.value;
               setFindQuery(val);
-              runFindInPage(val, 0);
+              if (!isFindComposingRef.current) {
+                runFindInPage(val, 0, false);
+              }
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || isFindComposingRef.current) return;
               if (e.key === 'Enter') {
                 e.preventDefault();
-                runFindInPage(findQuery, e.shiftKey ? findMatchIndex - 1 : findMatchIndex + 1);
+                runFindInPage(findQuery, e.shiftKey ? findMatchIndex - 1 : findMatchIndex + 1, true);
               } else if (e.key === 'Escape') {
                 e.preventDefault();
                 setFindBarOpen(false);
@@ -2078,7 +2190,7 @@ export default function App() {
           <button
             type="button"
             disabled={findMatchCount === 0}
-            onClick={() => runFindInPage(findQuery, findMatchIndex - 1)}
+            onClick={() => runFindInPage(findQuery, findMatchIndex - 1, true)}
             className="p-1 rounded hover:bg-[var(--paper-hover)] text-[var(--paper-ink-secondary)] disabled:opacity-35"
             title="上一个 (Shift+Enter)"
           >
@@ -2087,7 +2199,7 @@ export default function App() {
           <button
             type="button"
             disabled={findMatchCount === 0}
-            onClick={() => runFindInPage(findQuery, findMatchIndex + 1)}
+            onClick={() => runFindInPage(findQuery, findMatchIndex + 1, true)}
             className="p-1 rounded hover:bg-[var(--paper-hover)] text-[var(--paper-ink-secondary)] disabled:opacity-35"
             title="下一个 (Enter)"
           >

@@ -193,11 +193,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           return remoteUrl;
         }
 
-        // 2. Native Electron filesystem assets/ folder
-        if (window.electronAPI?.isElectron) {
+        if (window.desktopAPI?.isDesktop) {
           const dataUrl = await fileToDataUrl(file);
           const base64Data = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
-          const res = await window.electronAPI.saveImage(documentPath || null, base64Data, file.type, file.name);
+          const res = await window.desktopAPI.saveImage(documentPath || null, base64Data, file.type, file.name);
           if (res.ok && res.src) {
             onNotify('图片已保存至本地 assets 目录', 'success');
             return res.src;

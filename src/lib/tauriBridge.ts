@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import type { AiApiConfig, ElectronAPI, ElectronFileEntry } from '../types';
+import type { AiApiConfig, DesktopAPI, DesktopFileEntry } from '../types';
 
 function detectPlatform(): string {
   const ua = navigator.userAgent.toLowerCase();
@@ -18,8 +18,8 @@ export function isTauriRuntime(): boolean {
 export function installTauriDesktopBridge(): void {
   if (!isTauriRuntime()) return;
 
-  const api: ElectronAPI = {
-    isElectron: true,
+  const api: DesktopAPI = {
+    isDesktop: true,
     platform: detectPlatform(),
 
     openFolderDialog: async () => {
@@ -29,7 +29,7 @@ export function installTauriDesktopBridge(): void {
         title: '选择 Markdown 工作区文件夹',
       });
       if (!selected || Array.isArray(selected)) return null;
-      const entries = await invoke<ElectronFileEntry[]>('open_folder', { rootPath: selected });
+      const entries = await invoke<DesktopFileEntry[]>('open_folder', { rootPath: selected });
       return { rootPath: selected, entries };
     },
 
@@ -40,11 +40,36 @@ export function installTauriDesktopBridge(): void {
         filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }],
       });
       if (!selected || Array.isArray(selected)) return null;
-      return await invoke<ElectronFileEntry>('open_file', { filePath: selected });
+      return await invoke<DesktopFileEntry>('open_file', { filePath: selected });
+    },
+
+    openFileByPath: async (filePath: string) => {
+      try {
+        return await invoke<DesktopFileEntry>('open_file', { filePath });
+      } catch {
+        return null;
+      }
+    },
+
+    takePendingFiles: async () => {
+      return await invoke<string[]>('take_pending_files');
+    },
+
+    onOpenExternalFile: (callback: (filePath: string) => void) => {
+      let unlisten: (() => void) | null = null;
+      let disposed = false;
+      void listen<string>('open-external-file', (event) => callback(event.payload)).then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      });
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
     },
 
     readFolder: async (rootPath: string) => {
-      return await invoke<ElectronFileEntry[]>('read_folder', { rootPath });
+      return await invoke<DesktopFileEntry[]>('read_folder', { rootPath });
     },
 
     writeFile: async (filePath: string, content: string) => {
@@ -223,5 +248,5 @@ export function installTauriDesktopBridge(): void {
     },
   };
 
-  window.electronAPI = api;
+  window.desktopAPI = api;
 }

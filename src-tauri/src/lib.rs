@@ -23,6 +23,7 @@ struct AppState {
     scope: Mutex<ScopeState>,
     has_unsaved: Mutex<bool>,
     force_close: Mutex<bool>,
+    pending_files: Mutex<Vec<String>>,
     ai_tasks: Arc<Mutex<HashMap<String, JoinHandle<()>>>>,
     http: reqwest::Client,
 }
@@ -33,6 +34,7 @@ impl Default for AppState {
             scope: Mutex::new(ScopeState::default()),
             has_unsaved: Mutex::new(false),
             force_close: Mutex::new(false),
+            pending_files: Mutex::new(Vec::new()),
             ai_tasks: Arc::new(Mutex::new(HashMap::new())),
             http: reqwest::Client::new(),
         }
@@ -173,6 +175,37 @@ fn is_markdown_path(path: &Path) -> bool {
         path.extension().and_then(|e| e.to_str()).map(|s| s.to_ascii_lowercase()).as_deref(),
         Some("md" | "markdown" | "txt")
     )
+}
+
+fn extract_markdown_paths<I>(args: I) -> Vec<String>
+where
+    I: IntoIterator<Item = String>,
+{
+    let mut seen = HashSet::new();
+    let mut result = Vec::new();
+    for arg in args.into_iter().skip(1) {
+        let trimmed = arg.trim();
+        if trimmed.is_empty() || trimmed.starts_with('-') {
+            continue;
+        }
+        let path = Path::new(trimmed);
+        if path.is_file() && is_markdown_path(path) {
+            let norm = normalize_path(path);
+            if seen.insert(norm) {
+                result.push(trimmed.to_string());
+            }
+        }
+    }
+    result
+}
+
+#[tauri::command]
+fn take_pending_files(state: State<AppState>) -> Vec<String> {
+    if let Ok(mut pending) = state.pending_files.lock() {
+        std::mem::take(&mut *pending)
+    } else {
+        Vec::new()
+    }
 }
 
 fn sanitize_name(name: &str) -> String {
@@ -1345,9 +1378,29 @@ fn ai_chat_start(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            let files = extract_markdown_paths(args);
+            for file_path in files {
+                let _ = app.emit("open-external-file", file_path);
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .manage(AppState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let initial_files = extract_markdown_paths(std::env::args());
+            if !initial_files.is_empty() {
+                if let Ok(mut pending) = app.state::<AppState>().pending_files.lock() {
+                    pending.extend(initial_files);
+                }
+            }
+            Ok(())
+        })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<AppState>();
@@ -1383,6 +1436,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_folder,
             open_file,
+            take_pending_files,
             read_folder,
             write_file,
             create_file,

@@ -1,4 +1,4 @@
-import { EditorPreferences, WorkspaceNode, ElectronFileEntry } from '../types';
+import { EditorPreferences, WorkspaceNode, DesktopFileEntry } from '../types';
 import { SAMPLE_WORKSPACE_NODES } from './sampleWorkspace';
 
 const STORAGE_NODES_KEY = 'inkpaper_workspace_nodes_v1';
@@ -32,8 +32,8 @@ export const DEFAULT_PREFERENCES: EditorPreferences = {
   },
 };
 
-export function isElectronRuntime(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.electronAPI?.isElectron);
+export function isDesktopRuntime(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.desktopAPI?.isDesktop);
 }
 
 export function loadWebNodes(): WorkspaceNode[] {
@@ -110,7 +110,7 @@ export function saveOpenTabState(openIds: string[], activeId: string | null): vo
   }
 }
 
-export function convertElectronEntriesToNodes(entries: ElectronFileEntry[]): WorkspaceNode[] {
+export function convertDesktopEntriesToNodes(entries: DesktopFileEntry[]): WorkspaceNode[] {
   const pathToId = new Map<string, string>();
   const normalized = entries.map((entry) => {
     const id = `fs_${entry.filePath}`;

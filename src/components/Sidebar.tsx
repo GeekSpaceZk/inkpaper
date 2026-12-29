@@ -17,6 +17,30 @@ import {
 } from 'lucide-react';
 import { OutlineItem, SidebarTab, WorkspaceNode } from '../types';
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function renderHighlightedText(text: string, query: string): React.ReactNode {
+  const trimmed = query.trim();
+  if (!trimmed) return text;
+  const regex = new RegExp(`(${escapeRegExp(trimmed)})`, 'gi');
+  const parts = text.split(regex);
+  if (parts.length <= 1) return text;
+  return parts.map((part, idx) =>
+    part.toLowerCase() === trimmed.toLowerCase() ? (
+      <mark
+        key={idx}
+        className="bg-[var(--paper-accent)]/20 text-[var(--paper-ink)] rounded-[2px] px-0.5 font-medium"
+      >
+        {part}
+      </mark>
+    ) : (
+      part
+    )
+  );
+}
+
 interface SidebarProps {
   width: number;
   activeTab: SidebarTab;
@@ -60,6 +84,8 @@ export function Sidebar({
   const [renameDraft, setRenameDraft] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [committedSearchQuery, setCommittedSearchQuery] = useState('');
+  const isSearchComposingRef = useRef(false);
   const importInputRef = useRef<HTMLInputElement>(null);
 
   const sortedChildren = (parentId: string | null) =>
@@ -71,7 +97,7 @@ export function Sidebar({
       });
 
   const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = committedSearchQuery.trim().toLowerCase();
     if (!q) return [];
     const results: { node: WorkspaceNode; snippet: string; matchCount: number }[] = [];
     for (const node of nodes) {
@@ -99,7 +125,7 @@ export function Sidebar({
       }
     }
     return results;
-  }, [nodes, searchQuery]);
+  }, [nodes, committedSearchQuery]);
 
   const startRename = (node: WorkspaceNode) => {
     setRenamingId(node.id);
@@ -412,14 +438,32 @@ export function Sidebar({
                 type="text"
                 autoFocus
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onCompositionStart={() => {
+                  isSearchComposingRef.current = true;
+                }}
+                onCompositionEnd={(e) => {
+                  isSearchComposingRef.current = false;
+                  const val = e.currentTarget.value;
+                  setSearchQuery(val);
+                  setCommittedSearchQuery(val);
+                }}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearchQuery(val);
+                  if (!isSearchComposingRef.current) {
+                    setCommittedSearchQuery(val);
+                  }
+                }}
                 placeholder="检索标题与正文..."
                 className="flex-1 min-w-0 bg-transparent text-xs font-ui text-[var(--paper-ink)] outline-none placeholder:text-[var(--paper-ink-muted)]"
               />
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setCommittedSearchQuery('');
+                  }}
                   className="text-[var(--paper-ink-muted)] hover:text-[var(--paper-ink)]"
                 >
                   <X className="w-3 h-3" />
@@ -429,13 +473,13 @@ export function Sidebar({
           </div>
 
           <div className="flex-1 overflow-y-auto py-2 px-2">
-            {!searchQuery.trim() ? (
+            {!committedSearchQuery.trim() ? (
               <div className="px-4 py-10 text-center text-xs text-[var(--paper-ink-muted)]">
                 输入关键词跨文档检索
               </div>
             ) : searchResults.length === 0 ? (
               <div className="px-4 py-10 text-center text-xs text-[var(--paper-ink-muted)]">
-                未找到包含 “{searchQuery}” 的内容
+                未找到包含 “{committedSearchQuery}” 的内容
               </div>
             ) : (
               searchResults.map(({ node, snippet, matchCount }) => (
@@ -447,14 +491,14 @@ export function Sidebar({
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <span className="text-[13px] font-medium font-ui text-[var(--paper-ink)] truncate">
-                      {node.name.replace(/\.md$/i, '')}
+                      {renderHighlightedText(node.name.replace(/\.md$/i, ''), committedSearchQuery)}
                     </span>
                     <span className="text-[11px] font-mono-code text-[var(--paper-ink-muted)] tabular-nums shrink-0">
                       {matchCount} 处
                     </span>
                   </div>
                   <p className="text-[11.5px] text-[var(--paper-ink-muted)] line-clamp-2 leading-relaxed font-ui">
-                    {snippet}
+                    {renderHighlightedText(snippet, committedSearchQuery)}
                   </p>
                 </button>
               ))

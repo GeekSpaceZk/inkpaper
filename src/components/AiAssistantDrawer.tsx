@@ -454,11 +454,11 @@ export function AiAssistantDrawer({
 
     try {
       if (
-        window.electronAPI?.aiChatStart &&
-        window.electronAPI?.aiChatAbort &&
-        window.electronAPI?.onAiChatEvent
+        window.desktopAPI?.aiChatStart &&
+        window.desktopAPI?.aiChatAbort &&
+        window.desktopAPI?.onAiChatEvent
       ) {
-        const api = window.electronAPI;
+        const api = window.desktopAPI;
         const reqId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         let accumulated = '';
         await new Promise<void>((resolve, reject) => {

@@ -95,8 +95,8 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
     }
     setTestState({ status: 'testing' });
     try {
-      if (window.electronAPI?.aiTest) {
-        const data = await window.electronAPI.aiTest(cfg);
+      if (window.desktopAPI?.aiTest) {
+        const data = await window.desktopAPI.aiTest(cfg);
         if (!data?.ok) {
           setTestState({ status: 'error', message: data?.error || '连接失败' });
           return;
@@ -264,7 +264,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
               <div>
                 <h3 className="text-[13px] font-medium text-[var(--paper-ink)]">自定义图床上传接口</h3>
                 <p className="text-[11px] text-[var(--paper-ink-muted)] mt-0.5">
-                  关闭时默认存入本地资源库（Electron 端存至同级 assets/）
+                  关闭时默认存入本地资源库（存至同级 assets/）
                 </p>
               </div>
               <input

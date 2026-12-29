@@ -36,6 +36,15 @@
       "icons/icon.ico",
       "icons/icon.png"
     ],
+    "fileAssociations": [
+      {
+        "ext": ["md", "markdown", "txt"],
+        "name": "知页 InkPaper",
+        "description": "知页 InkPaper Markdown 文档",
+        "role": "Editor",
+        "mimeType": "text/markdown"
+      }
+    ],
     "windows": {
       "nsis": {
         "languages": ["SimpChinese", "English"]
