@@ -122,6 +122,7 @@ export default function App() {
   const isFindComposingRef = useRef(false);
   const autoSaveTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const savedContentRef = useRef<Map<string, string>>(new Map());
 
   const [tabListMenuOpen, setTabListMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -135,6 +136,12 @@ export default function App() {
   const [findQuery, setFindQuery] = useState('');
   const [findMatchIndex, setFindMatchIndex] = useState(0);
   const [findMatchCount, setFindMatchCount] = useState(0);
+  const [unsavedClosePrompt, setUnsavedClosePrompt] = useState<{
+    tabIds: string[];
+    dirtyIds: string[];
+    label: string;
+    fallbackActiveId?: string | null;
+  } | null>(null);
 
   const activeNode = useMemo(
     () => nodes.find((n) => n.id === activeDocId && n.kind === 'file') || null,
@@ -301,6 +308,7 @@ export default function App() {
       }
 
       const now = Date.now();
+      savedContentRef.current.set(docId, content);
       setNodes((prev) => prev.map((n) => (n.id === docId ? { ...n, updatedAt: now } : n)));
       setTabs((prev) => prev.map((t) => (t.id === docId ? { ...t, dirty: false } : t)));
       setLastSavedAt(now);
@@ -347,6 +355,12 @@ export default function App() {
   const handleContentChange = useCallback(
     (nextMarkdown: string) => {
       if (!activeDocId) return;
+      if (!savedContentRef.current.has(activeDocId)) {
+        const existing = nodes.find((n) => n.id === activeDocId);
+        if (existing) {
+          savedContentRef.current.set(activeDocId, existing.content ?? '');
+        }
+      }
       setNodes((prev) =>
         prev.map((n) => (n.id === activeDocId ? { ...n, content: nextMarkdown, updatedAt: Date.now() } : n))
       );
@@ -358,8 +372,11 @@ export default function App() {
         autoSaveTimerRef.current = window.setTimeout(async () => {
           setNodes((currentNodes) => {
             const target = currentNodes.find((n) => n.id === docIdSnapshot);
-            if (window.desktopAPI?.isDesktop && target?.filePath) {
-              window.desktopAPI.writeFile(target.filePath, target.content || '');
+            if (target) {
+              savedContentRef.current.set(docIdSnapshot, target.content || '');
+              if (window.desktopAPI?.isDesktop && target.filePath) {
+                window.desktopAPI.writeFile(target.filePath, target.content || '');
+              }
             }
             return currentNodes;
           });
@@ -368,7 +385,7 @@ export default function App() {
         }, 900);
       }
     },
-    [activeDocId, preferences.autoSave]
+    [activeDocId, nodes, preferences.autoSave]
   );
 
   const openFile = useCallback((id: string) => {
@@ -380,20 +397,58 @@ export default function App() {
     setActiveHeadingIndex(0);
   }, []);
 
-  const closeTab = useCallback(
-    (id: string) => {
+  const performCloseTabs = useCallback(
+    (idsToClose: string[], explicitFallbackId?: string | null) => {
+      const closeSet = new Set(idsToClose);
+      for (const id of idsToClose) {
+        savedContentRef.current.delete(id);
+      }
       setTabs((prev) => {
-        const idx = prev.findIndex((t) => t.id === id);
-        if (idx === -1) return prev;
-        const nextTabs = prev.filter((t) => t.id !== id);
-        if (activeDocId === id) {
-          const fallback = nextTabs[Math.min(idx, nextTabs.length - 1)] || null;
+        const firstIdx = prev.findIndex((t) => closeSet.has(t.id));
+        if (firstIdx === -1) return prev;
+        const nextTabs = prev.filter((t) => !closeSet.has(t.id));
+        if (explicitFallbackId !== undefined) {
+          setActiveDocId(explicitFallbackId);
+        } else if (activeDocId && closeSet.has(activeDocId)) {
+          const fallback = nextTabs[Math.min(firstIdx, nextTabs.length - 1)] || null;
           setActiveDocId(fallback?.id || null);
         }
         return nextTabs;
       });
     },
     [activeDocId]
+  );
+
+  const requestCloseTabs = useCallback(
+    (idsToClose: string[], explicitFallbackId?: string | null) => {
+      if (idsToClose.length === 0) return;
+      if (!preferences.autoSave) {
+        const closeSet = new Set(idsToClose);
+        const dirtyToClose = tabs.filter((t) => closeSet.has(t.id) && t.dirty).map((t) => t.id);
+        if (dirtyToClose.length > 0) {
+          const label =
+            dirtyToClose.length === 1
+              ? `「${(nodes.find((n) => n.id === dirtyToClose[0])?.name || '未命名文档').replace(/\.(md|markdown|txt)$/i, '')}」`
+              : ` ${dirtyToClose.length} 篇文档`;
+          setUnsavedClosePrompt({
+            tabIds: idsToClose,
+            dirtyIds: dirtyToClose,
+            label,
+            fallbackActiveId: explicitFallbackId,
+          });
+          return;
+        }
+      }
+      performCloseTabs(idsToClose, explicitFallbackId);
+    },
+    [nodes, performCloseTabs, preferences.autoSave, tabs]
+  );
+
+  const closeTab = useCallback(
+    (id: string) => {
+      requestCloseTabs([id]);
+    },
+    [requestCloseTabs]
   );
 
   const toggleEditorMode = useCallback(() => {
@@ -2117,13 +2172,11 @@ export default function App() {
               disabled={!hasRightTabs}
               onClick={() => {
                 if (targetIdx === -1) return;
-                const remaining = tabs.slice(0, targetIdx + 1);
-                const remainingIds = new Set(remaining.map((t) => t.id));
-                setTabs(remaining);
-                if (activeDocId && !remainingIds.has(activeDocId)) {
-                  setActiveDocId(tabContextMenu.tabId);
-                }
+                const toClose = tabs.slice(targetIdx + 1).map((t) => t.id);
+                const fallbackId =
+                  activeDocId && toClose.includes(activeDocId) ? tabContextMenu.tabId : undefined;
                 setTabContextMenu(null);
+                requestCloseTabs(toClose, fallbackId);
               }}
               className="w-full text-left px-2.5 py-1.5 rounded-md text-[var(--paper-ink)] hover:bg-[var(--paper-hover)] disabled:opacity-40 disabled:pointer-events-none transition-colors"
             >
@@ -2133,9 +2186,9 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setTabs([]);
-                setActiveDocId(null);
+                const toClose = tabs.map((t) => t.id);
                 setTabContextMenu(null);
+                requestCloseTabs(toClose, null);
               }}
               className="w-full text-left px-2.5 py-1.5 rounded-md text-[var(--paper-danger)] hover:bg-[var(--paper-danger-soft)] transition-colors"
             >
@@ -2144,6 +2197,70 @@ export default function App() {
           </div>
         );
       })()}
+
+      {/* Unsaved Changes Confirmation Modal (when closing dirty tab with auto-save off) */}
+      {unsavedClosePrompt && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[2px] p-4"
+          onClick={() => setUnsavedClosePrompt(null)}
+        >
+          <div
+            className="w-full max-w-[400px] rounded-xl border border-[var(--paper-border-strong)] bg-[var(--paper-elevated)] shadow-2xl overflow-hidden font-ui"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 pt-5 pb-4">
+              <h3 className="text-[15px] font-semibold text-[var(--paper-ink)] mb-2">
+                是否保存更改？
+              </h3>
+              <p className="text-[13px] text-[var(--paper-ink-secondary)] leading-relaxed">
+                当前未开启「自动保存」，{unsavedClosePrompt.label}有未保存的修改。关闭标签页前是否保存？
+              </p>
+            </div>
+            <div className="px-5 py-3 border-t border-[var(--paper-border)] bg-[var(--paper-sidebar)]/60 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setUnsavedClosePrompt(null)}
+                className="px-3 py-1.5 rounded-md text-xs text-[var(--paper-ink-secondary)] hover:bg-[var(--paper-hover)] hover:text-[var(--paper-ink)] transition-colors"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const prompt = unsavedClosePrompt;
+                  setUnsavedClosePrompt(null);
+                  setNodes((prev) =>
+                    prev.map((n) => {
+                      if (prompt.dirtyIds.includes(n.id) && savedContentRef.current.has(n.id)) {
+                        return { ...n, content: savedContentRef.current.get(n.id) };
+                      }
+                      return n;
+                    })
+                  );
+                  performCloseTabs(prompt.tabIds, prompt.fallbackActiveId);
+                }}
+                className="px-3 py-1.5 rounded-md text-xs text-[var(--paper-danger)] border border-[var(--paper-danger)]/30 hover:bg-[var(--paper-danger-soft)] transition-colors"
+              >
+                不保存
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const prompt = unsavedClosePrompt;
+                  setUnsavedClosePrompt(null);
+                  for (const id of prompt.dirtyIds) {
+                    await saveDocument(id, true);
+                  }
+                  performCloseTabs(prompt.tabIds, prompt.fallbackActiveId);
+                }}
+                className="px-3.5 py-1.5 rounded-md text-xs font-medium bg-[var(--paper-accent)] text-[var(--paper-accent-ink)] hover:bg-[var(--paper-accent-hover)] transition-colors"
+              >
+                保存并关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Floating Find-in-Page Bar */}
       {findBarOpen && (

@@ -16,18 +16,26 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
+function clonePreferences(prefs: EditorPreferences): EditorPreferences {
+  return {
+    ...prefs,
+    imageHost: { ...prefs.imageHost },
+    aiConfig: { ...prefs.aiConfig },
+  };
+}
+
 export function SettingsModal({ open, preferences, onChange, onClose }: SettingsModalProps) {
+  const [draft, setDraft] = useState<EditorPreferences>(() => clonePreferences(preferences));
   const [showApiKey, setShowApiKey] = useState(false);
   const [testState, setTestState] = useState<{
     status: 'idle' | 'testing' | 'ok' | 'error';
     message?: string;
   }>({ status: 'idle' });
-  const initialPrefsRef = useRef<EditorPreferences>(preferences);
   const wasOpenRef = useRef(false);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
-      initialPrefsRef.current = preferences;
+      setDraft(clonePreferences(preferences));
       setTestState({ status: 'idle' });
     }
     wasOpenRef.current = open;
@@ -36,26 +44,30 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
   if (!open) return null;
 
   const handleCancel = () => {
-    onChange(initialPrefsRef.current);
+    onClose();
+  };
+
+  const handleConfirm = () => {
+    onChange(clonePreferences(draft));
     onClose();
   };
 
   const update = (partial: Partial<EditorPreferences>) => {
-    onChange({ ...preferences, ...partial });
+    setDraft((prev) => ({ ...prev, ...partial }));
   };
 
   const updateImageHost = (partial: Partial<EditorPreferences['imageHost']>) => {
-    onChange({
-      ...preferences,
-      imageHost: { ...preferences.imageHost, ...partial },
-    });
+    setDraft((prev) => ({
+      ...prev,
+      imageHost: { ...prev.imageHost, ...partial },
+    }));
   };
 
   const updateAiConfig = (partial: Partial<EditorPreferences['aiConfig']>) => {
-    onChange({
-      ...preferences,
-      aiConfig: { ...preferences.aiConfig, ...partial },
-    });
+    setDraft((prev) => ({
+      ...prev,
+      aiConfig: { ...prev.aiConfig, ...partial },
+    }));
     if (testState.status !== 'idle') {
       setTestState({ status: 'idle' });
     }
@@ -65,8 +77,8 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
     if (provider === 'openai') {
       updateAiConfig({
         provider,
-        baseUrl: preferences.aiConfig.provider === 'openai' ? preferences.aiConfig.baseUrl : 'https://api.openai.com/v1',
-        model: preferences.aiConfig.provider === 'openai' ? preferences.aiConfig.model : 'gpt-4o-mini',
+        baseUrl: draft.aiConfig.provider === 'openai' ? draft.aiConfig.baseUrl : 'https://api.openai.com/v1',
+        model: draft.aiConfig.provider === 'openai' ? draft.aiConfig.model : 'gpt-4o-mini',
       });
     } else if (provider === 'gemini') {
       updateAiConfig({
@@ -84,7 +96,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
   };
 
   const handleTestConnection = async () => {
-    const cfg = preferences.aiConfig;
+    const cfg = draft.aiConfig;
     if (!cfg.apiKey.trim()) {
       setTestState({ status: 'error', message: '请先填写 API Key' });
       return;
@@ -149,7 +161,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                 { id: 'dark', label: '夜墨深色', icon: Moon, swatch: '#161614', border: '#383630' },
               ] as { id: ThemeMode; label: string; icon: typeof Sun; swatch: string; border: string }[]).map((opt) => {
                 const Icon = opt.icon;
-                const active = preferences.theme === opt.id;
+                const active = draft.theme === opt.id;
                 return (
                   <button
                     key={opt.id}
@@ -192,7 +204,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                     type="button"
                     onClick={() => update({ fontFamily: opt.value })}
                     className={`px-3 py-1 rounded-md text-xs transition-colors whitespace-nowrap ${
-                      preferences.fontFamily === opt.value
+                      draft.fontFamily === opt.value
                         ? 'bg-[var(--paper-elevated)] text-[var(--paper-ink)] font-medium shadow-xs'
                         : 'text-[var(--paper-ink-muted)] hover:text-[var(--paper-ink)]'
                     }`}
@@ -205,14 +217,14 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
 
             <div className="flex items-center justify-between gap-4">
               <span className="text-[13px] text-[var(--paper-ink)]">
-                正文字号 <span className="font-mono-code text-xs text-[var(--paper-ink-muted)] ml-1 tabular-nums">{preferences.fontSize}px</span>
+                正文字号 <span className="font-mono-code text-xs text-[var(--paper-ink-muted)] ml-1 tabular-nums">{draft.fontSize}px</span>
               </span>
               <input
                 type="range"
                 min={14}
                 max={20}
                 step={1}
-                value={preferences.fontSize}
+                value={draft.fontSize}
                 onChange={(e) => update({ fontSize: Number(e.target.value) })}
                 className="w-40 accent-[var(--paper-accent)] cursor-pointer"
               />
@@ -231,7 +243,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                     type="button"
                     onClick={() => update({ pageWidth: opt.value })}
                     className={`px-3 py-1 rounded-md text-xs transition-colors whitespace-nowrap ${
-                      preferences.pageWidth === opt.value
+                      draft.pageWidth === opt.value
                         ? 'bg-[var(--paper-elevated)] text-[var(--paper-ink)] font-medium shadow-xs'
                         : 'text-[var(--paper-ink-muted)] hover:text-[var(--paper-ink)]'
                     }`}
@@ -249,7 +261,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
               </div>
               <input
                 type="checkbox"
-                checked={preferences.autoSave}
+                checked={draft.autoSave}
                 onChange={(e) => update({ autoSave: e.target.checked })}
                 className="w-4 h-4 accent-[var(--paper-accent)] cursor-pointer"
               />
@@ -269,19 +281,19 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
               </div>
               <input
                 type="checkbox"
-                checked={preferences.imageHost.enabled}
+                checked={draft.imageHost.enabled}
                 onChange={(e) => updateImageHost({ enabled: e.target.checked })}
                 className="w-4 h-4 accent-[var(--paper-accent)] cursor-pointer"
               />
             </label>
 
-            {preferences.imageHost.enabled && (
+            {draft.imageHost.enabled && (
               <div className="space-y-3 pt-1">
                 <div>
                   <label className="block text-[11px] text-[var(--paper-ink-muted)] mb-1">上传接口 URL</label>
                   <input
                     type="url"
-                    value={preferences.imageHost.endpointUrl}
+                    value={draft.imageHost.endpointUrl}
                     onChange={(e) => updateImageHost({ endpointUrl: e.target.value })}
                     placeholder="https://your-host.example/api/upload"
                     className="w-full px-3 py-2 text-xs font-mono-code rounded-md bg-[var(--paper-bg)] border border-[var(--paper-border)] text-[var(--paper-ink)] outline-none focus:border-[var(--paper-accent)]"
@@ -292,7 +304,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                     <label className="block text-[11px] text-[var(--paper-ink-muted)] mb-1">表单字段名</label>
                     <input
                       type="text"
-                      value={preferences.imageHost.fieldName}
+                      value={draft.imageHost.fieldName}
                       onChange={(e) => updateImageHost({ fieldName: e.target.value })}
                       placeholder="file"
                       className="w-full px-3 py-2 text-xs font-mono-code rounded-md bg-[var(--paper-bg)] border border-[var(--paper-border)] text-[var(--paper-ink)] outline-none focus:border-[var(--paper-accent)]"
@@ -302,7 +314,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                     <label className="block text-[11px] text-[var(--paper-ink-muted)] mb-1">响应地址路径</label>
                     <input
                       type="text"
-                      value={preferences.imageHost.responseUrlPath}
+                      value={draft.imageHost.responseUrlPath}
                       onChange={(e) => updateImageHost({ responseUrlPath: e.target.value })}
                       placeholder="data.url"
                       className="w-full px-3 py-2 text-xs font-mono-code rounded-md bg-[var(--paper-bg)] border border-[var(--paper-border)] text-[var(--paper-ink)] outline-none focus:border-[var(--paper-accent)]"
@@ -315,7 +327,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                   </label>
                   <input
                     type="text"
-                    value={preferences.imageHost.authHeader}
+                    value={draft.imageHost.authHeader}
                     onChange={(e) => updateImageHost({ authHeader: e.target.value })}
                     placeholder="Bearer your-token"
                     className="w-full px-3 py-2 text-xs font-mono-code rounded-md bg-[var(--paper-bg)] border border-[var(--paper-border)] text-[var(--paper-ink)] outline-none focus:border-[var(--paper-accent)]"
@@ -338,13 +350,13 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
               </div>
               <input
                 type="checkbox"
-                checked={preferences.aiConfig.enabled}
+                checked={draft.aiConfig.enabled}
                 onChange={(e) => updateAiConfig({ enabled: e.target.checked })}
                 className="w-4 h-4 accent-[var(--paper-accent)] cursor-pointer shrink-0"
               />
             </label>
 
-            {preferences.aiConfig.enabled && (
+            {draft.aiConfig.enabled && (
               <div className="space-y-3 pt-1">
                 <div>
                   <label className="block text-[11px] text-[var(--paper-ink-muted)] mb-1.5">接口协议</label>
@@ -359,7 +371,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                         type="button"
                         onClick={() => handleProviderChange(opt.value)}
                         className={`flex-1 px-2.5 py-1 rounded-md text-xs transition-colors whitespace-nowrap ${
-                          preferences.aiConfig.provider === opt.value
+                          draft.aiConfig.provider === opt.value
                             ? 'bg-[var(--paper-elevated)] text-[var(--paper-ink)] font-medium shadow-xs'
                             : 'text-[var(--paper-ink-muted)] hover:text-[var(--paper-ink)]'
                         }`}
@@ -370,7 +382,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                   </div>
                 </div>
 
-                {preferences.aiConfig.provider === 'openai' && (
+                {draft.aiConfig.provider === 'openai' && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] text-[var(--paper-ink-muted)] mr-0.5">快捷预设：</span>
                     {OPENAI_PRESETS.map((preset) => (
@@ -385,7 +397,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                           })
                         }
                         className={`px-2 py-0.5 rounded text-[11px] border transition-colors ${
-                          preferences.aiConfig.baseUrl === preset.baseUrl
+                          draft.aiConfig.baseUrl === preset.baseUrl
                             ? 'border-[var(--paper-accent)] bg-[var(--paper-accent-soft)] text-[var(--paper-accent)]'
                             : 'border-[var(--paper-border)] text-[var(--paper-ink-secondary)] hover:bg-[var(--paper-hover)]'
                         }`}
@@ -396,17 +408,17 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                   </div>
                 )}
 
-                {preferences.aiConfig.provider !== 'gemini' && (
+                {draft.aiConfig.provider !== 'gemini' && (
                   <div>
                     <label className="block text-[11px] text-[var(--paper-ink-muted)] mb-1">
                       API Base URL
                     </label>
                     <input
                       type="url"
-                      value={preferences.aiConfig.baseUrl}
+                      value={draft.aiConfig.baseUrl}
                       onChange={(e) => updateAiConfig({ baseUrl: e.target.value })}
                       placeholder={
-                        preferences.aiConfig.provider === 'anthropic'
+                        draft.aiConfig.provider === 'anthropic'
                           ? 'https://api.anthropic.com'
                           : 'https://api.openai.com/v1'
                       }
@@ -420,12 +432,12 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                   <div className="relative">
                     <input
                       type={showApiKey ? 'text' : 'password'}
-                      value={preferences.aiConfig.apiKey}
+                      value={draft.aiConfig.apiKey}
                       onChange={(e) => updateAiConfig({ apiKey: e.target.value })}
                       placeholder={
-                        preferences.aiConfig.provider === 'gemini'
+                        draft.aiConfig.provider === 'gemini'
                           ? 'AIza...'
-                          : preferences.aiConfig.provider === 'anthropic'
+                          : draft.aiConfig.provider === 'anthropic'
                           ? 'sk-ant-...'
                           : 'sk-...'
                       }
@@ -447,12 +459,12 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
                   <label className="block text-[11px] text-[var(--paper-ink-muted)] mb-1">模型名称</label>
                   <input
                     type="text"
-                    value={preferences.aiConfig.model}
+                    value={draft.aiConfig.model}
                     onChange={(e) => updateAiConfig({ model: e.target.value })}
                     placeholder={
-                      preferences.aiConfig.provider === 'gemini'
+                      draft.aiConfig.provider === 'gemini'
                         ? 'gemini-2.5-flash'
-                        : preferences.aiConfig.provider === 'anthropic'
+                        : draft.aiConfig.provider === 'anthropic'
                         ? 'claude-3-5-sonnet-latest'
                         : 'gpt-4o-mini'
                     }
@@ -503,7 +515,7 @@ export function SettingsModal({ open, preferences, onChange, onClose }: Settings
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleConfirm}
             className="px-4 py-1.5 rounded-md text-xs font-medium bg-[var(--paper-accent)] text-[var(--paper-accent-ink)] hover:bg-[var(--paper-accent-hover)] transition-colors"
           >
             完成
